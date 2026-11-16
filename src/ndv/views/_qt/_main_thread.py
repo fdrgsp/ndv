@@ -23,7 +23,6 @@ if TYPE_CHECKING:
 
 class MainThreadInvoker(QObject):
     _current_callable: Callable | None = None
-    _moved: bool = False
 
     def invoke(
         self, func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
@@ -58,20 +57,22 @@ class MainThreadInvoker(QObject):
             self.deleteLater()
 
 
-if (QAPP := QCoreApplication.instance()) is None:
-    raise RuntimeError("QApplication must be created before this module is imported.")
-
-_APP_THREAD = QAPP.thread()
-
 _INVOKERS: set[MainThreadInvoker] = set()
 
 
 def call_in_main_thread(
     func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
 ) -> Future[T]:
-    if QThread.currentThread() is not _APP_THREAD:
+    app = QCoreApplication.instance()
+    if app is None:
+        raise RuntimeError(
+            "QApplication must be created before dispatching to its thread."
+        )
+    # PySide can invalidate a cached QThread wrapper while the Qt thread survives.
+    app_thread = app.thread()
+    if QThread.currentThread() is not app_thread:
         invoker = MainThreadInvoker()
-        invoker.moveToThread(_APP_THREAD)
+        invoker.moveToThread(app_thread)
         _INVOKERS.add(invoker)
         invoker.destroyed.connect(
             lambda: _INVOKERS.discard(invoker), Qt.ConnectionType.DirectConnection

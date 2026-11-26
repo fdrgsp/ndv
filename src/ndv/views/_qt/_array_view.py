@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import time
 import warnings
-from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import psygnal
-from qtpy.QtCore import QObject, QPoint, QSize, Qt, Signal  # type: ignore[attr-defined]
+from qtpy.QtCore import (  # type: ignore[attr-defined]
+    QEvent,
+    QObject,
+    QPoint,
+    QSize,
+    Qt,
+    Signal,
+)
 from qtpy.QtGui import QCursor, QFontDatabase, QMouseEvent, QMovie, QWheelEvent
 from qtpy.QtWidgets import (
     QCheckBox,
@@ -111,6 +117,16 @@ class _QSpinner(QLabel):
         effect = QGraphicsOpacityEffect(self)
         effect.setOpacity(0.6)
         self.setGraphicsEffect(effect)
+        if parent is not None:
+            parent.installEventFilter(self)
+
+    def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
+        # stay at the top right of the parent (the canvas), whatever resizes it:
+        # the viewer's own resizeEvent comes before its layout resizes the canvas
+        if a0 is self.parent() and a1 and a1.type() == QEvent.Type.Resize:
+            pad = 4
+            self.move(cast("QWidget", a0).width() - self.width() - pad, pad)
+        return False
 
 
 class QtPopup(QDialog):
@@ -798,7 +814,6 @@ class _QArrayViewer(QWidget):
     def __init__(self, canvas_widget: QWidget, parent: QWidget | None = None):
         super().__init__(parent)
 
-        self._canvas_widget = canvas_widget
         self.dims_sliders = _QDimsSliders(self)
 
         # place to display dataset summary
@@ -917,18 +932,6 @@ class _QArrayViewer(QWidget):
         max_w = max(w.visible.sizeHint().width() for w in lut_widgets)
         for w in lut_widgets:
             w.visible.setMinimumWidth(max_w)
-
-    def resizeEvent(self, a0: Any) -> None:
-        # position at spinner the top right of the canvas_widget:
-        canv, spinner = self._canvas_widget, self._progress_spinner
-        pad = 4
-        spinner.move(canv.width() - spinner.width() - pad, pad)
-        super().resizeEvent(a0)
-
-    def closeEvent(self, a0: Any) -> None:
-        with suppress(AttributeError):
-            del self._canvas_widget
-        super().closeEvent(a0)
 
 
 class QtArrayView(ArrayView):

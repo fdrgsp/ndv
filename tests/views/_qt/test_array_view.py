@@ -287,3 +287,13 @@ def test_dimension_slider_click_jumps_to_position(
     assert labeled.value() == 7
     qtbot.mouseClick(slider, Qt.MouseButton.LeftButton, pos=QPoint(15, y))
     assert labeled.value() == 0
+
+
+def test_progress_spinner_follows_the_canvas(viewer: QtArrayView) -> None:
+    """The canvas also resizes alone, e.g. when the controls' splitter moves."""
+    canvas = viewer._qwidget._progress_spinner.parentWidget()
+    spinner = viewer._qwidget._progress_spinner
+    viewer._qwidget.show()  # a hidden widget gets its resize event when shown
+    for width in (300, 700):
+        canvas.resize(width, 200)
+        assert spinner.geometry().topRight() == QPoint(width - 5, 4)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal, cast
+
 import numpy as np
 import pytest
 
@@ -87,4 +89,19 @@ def test_center_cross_tracks_image_size_and_scale() -> None:
     canvas.refresh()
     assert horizontal.pos.tolist() == [[0, 10], [60, 10]]
     assert vertical.pos.tolist() == [[30, 0], [30, 20]]
+    canvas.close()
+
+
+@pytest.mark.usefixtures("any_app")
+@pytest.mark.parametrize("ndim", [2, 3])
+def test_bool_data(ndim: int) -> None:
+    """Textures don't support bool data, so it must be cast."""
+    canvas = VispyArrayCanvas(ArrayViewerModel())
+    canvas.set_ndim(cast("Literal[2, 3]", ndim))
+    data = np.arange(8**ndim).reshape((8,) * ndim) % 2 == 0
+    handle = canvas.add_image(data) if ndim == 2 else canvas.add_volume(data)
+    assert handle.data().dtype == np.uint8
+    np.testing.assert_array_equal(handle.data(), data)
+    handle.set_data(~data)
+    np.testing.assert_array_equal(handle.data(), ~data)
     canvas.close()
